@@ -21,6 +21,12 @@ class ParseE131Tests(unittest.TestCase):
         packet = e131_packet(rgb=b"\x12\x34\x56")
         self.assertEqual(bridge.parse_e131(packet, 1), b"\x12\x34\x56")
 
+    def test_reads_channels_from_a_full_universe_packet(self):
+        # OpenRGB can send packets longer than the 129-byte minimum (a full
+        # universe is 638 bytes); the first three channels still parse.
+        packet = e131_packet(rgb=b"\x01\x02\x03", length=638)
+        self.assertEqual(bridge.parse_e131(packet, 1), b"\x01\x02\x03")
+
     def test_ignores_other_universes(self):
         self.assertIsNone(bridge.parse_e131(e131_packet(universe=2), 1))
 
@@ -59,6 +65,14 @@ class SetColorTests(unittest.TestCase):
     def test_dry_run_needs_no_hardware(self):
         # Must return without raising even when no mouse is present.
         bridge.set_color(b"\xff\x00\x00", dry=True)
+
+    def test_stale_cache_is_cleared_when_open_fails(self):
+        # After a reconnect the mouse may get a different hidraw node; a cached
+        # path that no longer opens must be dropped, not retried forever.
+        bridge._device = "/dev/hidraw-does-not-exist"
+        with self.assertRaises(OSError):
+            bridge.set_color(b"\xff\x00\x00")
+        self.assertIsNone(bridge._device)
 
 
 if __name__ == "__main__":

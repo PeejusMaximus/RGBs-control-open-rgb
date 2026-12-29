@@ -51,14 +51,15 @@ def set_color(rgb, device=None, dry=False):
         path = _device = find_mouse()
     if path is None:
         raise OSError("Prime Mini not found, is it plugged in?")
-    fd = os.open(path, os.O_WRONLY)
     try:
-        os.write(fd, bytes([0x00, 0x21, 0x00]) + rgb)  # report ID, command, color
+        fd = os.open(path, os.O_WRONLY)
+        try:
+            os.write(fd, bytes([0x00, 0x21, 0x00]) + rgb)  # report ID, command, color
+        finally:
+            os.close(fd)
     except OSError:
         _device = None  # node may be gone after a reconnect
         raise
-    finally:
-        os.close(fd)
 
 
 def parse_e131(packet, universe):

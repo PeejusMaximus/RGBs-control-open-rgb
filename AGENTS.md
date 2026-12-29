@@ -11,6 +11,7 @@ OpenRGB itself.
   and the patch. README.md is the source of truth for procedures.
 - The patch is not applied here. It applies to a separate OpenRGB clone at
   commit `be4e3c0` (2026-12-26, OpenRGB 1.1+); build steps are in README.md.
+  The built binary is kept in the folder as `./openrgb` (gitignored).
   Re-applying to newer OpenRGB may conflict — it appends `PRIME_MINI = 0x21`
   to the `steelseries_type` enum.
 - Two different udev rule files, don't mix them up:
