@@ -21,6 +21,8 @@ HID_ID = "0003:00001038:0000184D"  # bus : vendor : product
 INTERFACE = "03"
 E131_PORT = 5568
 
+_device = None  # cached /dev/hidraw node; re-searched after an error
+
 
 def find_mouse():
     """Return the /dev/hidraw node of the mouse's control interface, or None."""
@@ -29,7 +31,9 @@ def find_mouse():
             with open(os.path.join(node, "device", "uevent")) as f:
                 if "HID_ID=" + HID_ID not in f.read().upper():
                     continue
-            usb_interface = os.path.dirname(os.path.realpath(os.path.join(node, "device")))
+            usb_interface = os.path.dirname(
+                os.path.realpath(os.path.join(node, "device"))
+            )
             with open(os.path.join(usb_interface, "bInterfaceNumber")) as f:
                 if f.read().strip() == INTERFACE:
                     return "/dev/" + os.path.basename(node)
@@ -38,13 +42,21 @@ def find_mouse():
     return None
 
 
-def set_color(rgb, device=None):
-    path = device or find_mouse()
+def set_color(rgb, device=None, dry=False):
+    global _device
+    if dry:
+        return
+    path = device or _device
+    if path is None:
+        path = _device = find_mouse()
     if path is None:
         raise OSError("Prime Mini not found, is it plugged in?")
     fd = os.open(path, os.O_WRONLY)
     try:
         os.write(fd, bytes([0x00, 0x21, 0x00]) + rgb)  # report ID, command, color
+    except OSError:
+        _device = None  # node may be gone after a reconnect
+        raise
     finally:
         os.close(fd)
 
@@ -64,12 +76,24 @@ def rainbow_color(elapsed, period):
     return bytes(round(c * 255) for c in rgb)
 
 
-def run_rainbow(period, device=None):
-    print(f"Rainbow running, {period:g} seconds per cycle. Press Ctrl+C to stop.")
+def run_rainbow(period, device=None, dry=False):
+    print(
+        f"Rainbow running, {period:g} seconds per cycle."
+        + (
+            " Dry run, colors are printed not written."
+            if dry
+            else " Press Ctrl+C to stop."
+        )
+    )
     start = time.monotonic()
+    last_print = 0.0
     while True:
         try:
-            set_color(rainbow_color(time.monotonic() - start, period), device)
+            rgb = rainbow_color(time.monotonic() - start, period)
+            if dry and time.monotonic() - last_print >= 1.0:
+                print("Would set #" + rgb.hex())
+                last_print = time.monotonic()
+            set_color(rgb, device, dry)
             time.sleep(0.033)
         except OSError as error:
             print(error, file=sys.stderr)
@@ -80,20 +104,35 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--universe", type=int, default=1)
     parser.add_argument("--device", help="hidraw node to use instead of searching")
-    parser.add_argument("--rainbow", action="store_true",
-                        help="cycle through the colors instead of following OpenRGB")
-    parser.add_argument("--period", type=float, default=5.0,
-                        help="seconds per rainbow cycle (default: 5)")
+    parser.add_argument(
+        "--rainbow",
+        action="store_true",
+        help="cycle through the colors instead of following OpenRGB",
+    )
+    parser.add_argument(
+        "--period",
+        type=float,
+        default=5.0,
+        help="seconds per rainbow cycle (default: 5)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print colors instead of writing to the mouse",
+    )
     args = parser.parse_args()
     if args.period <= 0:
         parser.error("--period must be greater than 0")
     if args.rainbow:
-        run_rainbow(args.period, args.device)
+        run_rainbow(args.period, args.device, args.dry_run)
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("127.0.0.1", E131_PORT))
     sock.settimeout(0.05)
-    print(f"Waiting for OpenRGB on 127.0.0.1:{E131_PORT}, universe {args.universe}")
+    print(
+        f"Waiting for OpenRGB on 127.0.0.1:{E131_PORT}, universe {args.universe}"
+        + (" (dry run)" if args.dry_run else "")
+    )
 
     wanted = shown = None
     next_write = 0.0
@@ -109,10 +148,11 @@ def main():
         now = time.monotonic()
         if wanted != shown and now >= next_write:
             try:
-                set_color(wanted, args.device)
+                set_color(wanted, args.device, args.dry_run)
                 shown = wanted
                 next_write = now + 0.033
-                print("Color set to #" + wanted.hex())
+                verb = "Would set" if args.dry_run else "Color set to"
+                print(verb + " #" + wanted.hex())
             except OSError as error:
                 print(error, file=sys.stderr)
                 next_write = now + 2

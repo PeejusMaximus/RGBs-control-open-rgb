@@ -1,0 +1,6 @@
+# Vendored build of patched OpenRGB (rebuild per README.md; not committed)
+/openrgb
+
+# Python
+__pycache__/
+*.pyc

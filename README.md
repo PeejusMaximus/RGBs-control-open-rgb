@@ -9,8 +9,10 @@ There are two ways to use it:
 - **Bridge script** (`prime_mini_bridge.py`): works alongside an installed OpenRGB.
 - **Patch** (`openrgb-prime-mini.patch`): adds the mouse to OpenRGB itself.
 
-**Status:** the bridge script has been tested on a real Prime Mini (rainbow mode).
-The patch has not been tested on a real mouse yet.
+**Status:** both paths have been tested on a real Prime Mini (2026-12-29): the
+bridge in follow and rainbow modes, and the patch, which builds against OpenRGB
+1.1+ and whose driver detects the mouse and sets colors. The patch's
+save-to-mouse command is still untested.
 
 ## Bridge script
 
@@ -42,10 +44,17 @@ python3 prime_mini_bridge.py --rainbow --period 10  # slower
 Rainbow mode ignores OpenRGB. Stop any other copy of the script first, or the two
 will fight over the color.
 
+### Dry run and tests
+
+```bash
+python3 prime_mini_bridge.py --dry-run              # print colors, write nothing
+python3 -m unittest -v                              # hardware-free unit tests
+```
+
 ## Patch
 
-Made against OpenRGB commit `be4e3c0`. Adds a "Direct" color mode and save to mouse.
-It builds with Qt 5 on Ubuntu.
+Made against OpenRGB commit `be4e3c0` (2026-12-26, OpenRGB 1.1+). Adds a "Direct"
+color mode and save to mouse. Builds with `qmake6` (Qt 6; verified with Qt 6.12.1).
 
 ### Build
 
@@ -69,6 +78,18 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 ./openrgb --noautoconnect -d "Prime Mini" -c FF0000
 ```
 
+`-d` matches by substring, so "Prime Mini" also matches an E1.31 device saved
+under that name; use "SteelSeries Prime Mini" to target the patched driver.
+
+## Troubleshooting
+
+- **Bridge says "Prime Mini not found"**: the mouse is unplugged or the udev rule
+  is missing. Check `lsusb` for `1038:184d` and re-run the rule commands above.
+- **Port 5568 already in use**: another bridge instance or other E1.31 software
+  has the port. Run only one bridge.
+- **Nothing changes in follow mode**: check the OpenRGB E1.31 device is `127.0.0.1`,
+  universe 1, 1 LED, start channel 1 — the bridge reads only the first three channels.
+
 ## License
 
-GPL-2.0-or-later, the same as OpenRGB.
+GPL-2.0-or-later, the same as OpenRGB. See `LICENSE`.
