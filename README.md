@@ -9,7 +9,8 @@ There are two ways to use it:
 - **Bridge script** (`prime_mini_bridge.py`): works alongside an installed OpenRGB.
 - **Patch** (`openrgb-prime-mini.patch`): adds the mouse to OpenRGB itself.
 
-**Status:** neither has been tested on a real mouse yet.
+**Status:** the bridge script has been tested on a real Prime Mini (rainbow mode).
+The patch has not been tested on a real mouse yet.
 
 ## Bridge script
 
